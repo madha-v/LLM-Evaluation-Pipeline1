@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # 🔬 LLM Evaluation Pipeline
 
 A full-stack app to test prompts across multiple LLMs and score outputs on **Accuracy**, **Relevance**, and **Tone** using Claude as the judge.
@@ -132,3 +133,6 @@ llm-eval-pipeline/
 │   └── package.json
 └── README.md
 ```
+=======
+
+>>>>>>> 6c3d3f360fcdfa35615a644913210eadfd70906c
