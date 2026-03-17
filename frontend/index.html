@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>LLM Eval Pipeline</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;600;800&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: #0a0a0f; --bg2: #12121a; --bg3: #1a1a26; --border: #2a2a3d;
+      --accent: #7c6af7; --accent2: #a78bfa; --green: #10b981; --yellow: #f59e0b;
+      --red: #ef4444; --text: #e2e8f0; --muted: #6b7280;
+      --mono: 'Space Mono', monospace; --sans: 'Syne', sans-serif;
+    }
+    body { background: var(--bg); color: var(--text); font-family: var(--sans); min-height: 100vh; overflow-x: hidden; }
+    body::before {
+      content: ''; position: fixed; inset: 0;
+      background-image: linear-gradient(rgba(124,106,247,0.04) 1px, transparent 1px), linear-gradient(90deg, rgba(124,106,247,0.04) 1px, transparent 1px);
+      background-size: 40px 40px; pointer-events: none; z-index: 0;
+    }
+    .container { max-width: 1200px; margin: 0 auto; padding: 0 24px; position: relative; z-index: 1; }
+    header { border-bottom: 1px solid var(--border); padding: 20px 0; background: rgba(10,10,15,0.8); backdrop-filter: blur(12px); position: sticky; top: 0; z-index: 100; }
+    .header-inner { display: flex; align-items: center; gap: 16px; }
+    .logo { font-family: var(--mono); font-size: 13px; color: var(--accent); background: rgba(124,106,247,0.1); border: 1px solid rgba(124,106,247,0.3); padding: 6px 12px; border-radius: 4px; letter-spacing: 2px; text-transform: uppercase; }
+    .header-title { font-size: 18px; font-weight: 800; }
+    .header-sub { font-size: 12px; color: var(--muted); font-family: var(--mono); margin-left: auto; }
+    main { padding: 40px 0 80px; }
+    .panel { background: var(--bg2); border: 1px solid var(--border); border-radius: 12px; padding: 28px; margin-bottom: 24px; }
+    .panel-title { font-size: 11px; font-family: var(--mono); color: var(--accent); letter-spacing: 2px; text-transform: uppercase; margin-bottom: 20px; display: flex; align-items: center; gap: 8px; }
+    .panel-title::before { content: ''; width: 3px; height: 14px; background: var(--accent); border-radius: 2px; display: inline-block; }
+    label { font-size: 12px; color: var(--muted); font-family: var(--mono); display: block; margin-bottom: 8px; }
+    .prompt-area { width: 100%; background: var(--bg3); border: 1px solid var(--border); border-radius: 8px; color: var(--text); font-family: var(--mono); font-size: 14px; padding: 16px; resize: vertical; min-height: 120px; outline: none; transition: border-color 0.2s; line-height: 1.6; }
+    .prompt-area:focus { border-color: var(--accent); }
+    .prompt-area::placeholder { color: var(--muted); }
+    .ref-input { width: 100%; background: var(--bg3); border: 1px solid var(--border); border-radius: 8px; color: var(--text); font-family: var(--mono); font-size: 13px; padding: 12px 16px; outline: none; transition: border-color 0.2s; margin-top: 12px; }
+    .ref-input:focus { border-color: var(--accent); }
+    .ref-input::placeholder { color: var(--muted); }
+    .models-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; }
+    .model-card { background: var(--bg3); border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; cursor: pointer; transition: all 0.2s; display: flex; align-items: center; gap: 10px; user-select: none; }
+    .model-card:hover { border-color: var(--accent); background: rgba(124,106,247,0.05); }
+    .model-card.selected { border-color: var(--accent); background: rgba(124,106,247,0.12); }
+    .model-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+    .model-info { flex: 1; min-width: 0; }
+    .model-name { font-size: 13px; font-weight: 600; }
+    .model-provider { font-size: 11px; color: var(--muted); font-family: var(--mono); }
+    .model-check { font-size: 14px; color: var(--accent); opacity: 0; transition: opacity 0.2s; }
+    .model-card.selected .model-check { opacity: 1; }
+    .criteria-grid { display: flex; flex-wrap: wrap; gap: 10px; }
+    .crit-btn { background: var(--bg3); border: 1px solid var(--border); border-radius: 20px; padding: 7px 16px; font-size: 12px; font-family: var(--mono); color: var(--muted); cursor: pointer; transition: all 0.2s; }
+    .crit-btn:hover { border-color: var(--accent); color: var(--text); }
+    .crit-btn.active { border-color: var(--accent); color: var(--accent); background: rgba(124,106,247,0.1); }
+    .run-btn { width: 100%; padding: 16px; background: var(--accent); color: white; border: none; border-radius: 8px; font-family: var(--sans); font-size: 15px; font-weight: 700; cursor: pointer; transition: all 0.2s; position: relative; overflow: hidden; }
+    .run-btn:hover:not(:disabled) { background: var(--accent2); transform: translateY(-1px); box-shadow: 0 8px 24px rgba(124,106,247,0.3); }
+    .run-btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+    .run-btn.loading::after { content: ''; position: absolute; bottom: 0; left: 0; height: 2px; background: rgba(255,255,255,0.5); animation: progress 2s ease-in-out infinite; }
+    @keyframes progress { 0% { width: 0; left: 0; } 50% { width: 70%; left: 15%; } 100% { width: 0; left: 100%; } }
+    #results { display: none; }
+    #results.visible { display: block; }
+    .summary-bar { background: linear-gradient(135deg, rgba(124,106,247,0.15), rgba(16,185,129,0.1)); border: 1px solid rgba(124,106,247,0.3); border-radius: 10px; padding: 18px 24px; margin-bottom: 24px; display: flex; align-items: center; gap: 12px; }
+    .summary-icon { font-size: 22px; }
+    .summary-text { font-size: 14px; line-height: 1.5; }
+    .summary-text strong { color: var(--accent2); }
+    .results-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 20px; }
+    .result-card { background: var(--bg2); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; transition: transform 0.2s; animation: fadeUp 0.4s ease both; }
+    .result-card:hover { transform: translateY(-2px); }
+    @keyframes fadeUp { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: translateY(0); } }
+    .result-card.best { border-color: var(--accent); box-shadow: 0 0 24px rgba(124,106,247,0.15); }
+    .result-header { padding: 16px 20px; display: flex; align-items: center; gap: 10px; border-bottom: 1px solid var(--border); }
+    .result-model-dot { width: 10px; height: 10px; border-radius: 50%; }
+    .result-model-name { font-size: 14px; font-weight: 700; flex: 1; }
+    .best-badge { background: rgba(124,106,247,0.2); color: var(--accent2); font-size: 10px; font-family: var(--mono); padding: 3px 8px; border-radius: 12px; border: 1px solid rgba(124,106,247,0.3); letter-spacing: 1px; }
+    .result-score { font-family: var(--mono); font-size: 22px; font-weight: 700; }
+    .result-body { padding: 16px 20px; }
+    .score-bars { margin-bottom: 16px; }
+    .score-row { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+    .score-label { font-size: 11px; font-family: var(--mono); color: var(--muted); width: 80px; flex-shrink: 0; }
+    .score-bar-wrap { flex: 1; background: var(--bg3); border-radius: 4px; height: 6px; overflow: hidden; }
+    .score-bar-fill { height: 100%; border-radius: 4px; transition: width 1s cubic-bezier(0.25, 1, 0.5, 1); }
+    .score-val { font-size: 11px; font-family: var(--mono); width: 30px; text-align: right; flex-shrink: 0; }
+    .latency-chip { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-family: var(--mono); color: var(--muted); background: var(--bg3); border: 1px solid var(--border); padding: 4px 10px; border-radius: 20px; margin-bottom: 14px; }
+    .response-box { background: var(--bg3); border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; font-size: 12px; font-family: var(--mono); color: var(--muted); line-height: 1.7; max-height: 160px; overflow-y: auto; white-space: pre-wrap; word-break: break-word; }
+    .response-box::-webkit-scrollbar { width: 4px; }
+    .response-box::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+    .error-box { background: rgba(239,68,68,0.08); border: 1px solid rgba(239,68,68,0.25); border-radius: 8px; padding: 12px 14px; font-size: 12px; font-family: var(--mono); color: #f87171; }
+    #radarContainer { display: flex; justify-content: center; padding: 20px 0; }
+    canvas#radarChart { max-width: 420px; max-height: 420px; }
+    .toast { position: fixed; bottom: 24px; right: 24px; background: #1e1e2e; border: 1px solid var(--border); border-radius: 8px; padding: 12px 20px; font-size: 13px; font-family: var(--mono); color: var(--red); z-index: 999; display: none; }
+    .toast.show { display: block; animation: slideIn 0.3s ease; }
+    @keyframes slideIn { from { transform: translateX(100%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+  </style>
+</head>
+<body>
+<header>
+  <div class="container">
+    <div class="header-inner">
+      <div class="logo">EVAL</div>
+      <div class="header-title">LLM Evaluation Pipeline</div>
+      <div class="header-sub">v1.0 // multi-model scoring</div>
+    </div>
+  </div>
+</header>
+<main>
+  <div class="container">
+    <div class="panel">
+      <div class="panel-title">01 — Prompt</div>
+      <label>Enter the prompt you want to test across models</label>
+      <textarea class="prompt-area" id="promptInput" placeholder="e.g. Explain the difference between supervised and unsupervised learning in simple terms..."></textarea>
+      <label style="margin-top:14px">Reference answer (optional — used for accuracy scoring)</label>
+      <input class="ref-input" id="refInput" type="text" placeholder="Paste expected / ideal answer here..." />
+    </div>
+    <div class="panel">
+      <div class="panel-title">02 — Select Models</div>
+      <div class="models-grid" id="modelsGrid"></div>
+    </div>
+    <div class="panel">
+      <div class="panel-title">03 — Scoring Criteria</div>
+      <div class="criteria-grid" id="criteriaGrid">
+        <button class="crit-btn active" data-c="accuracy">accuracy</button>
+        <button class="crit-btn active" data-c="relevance">relevance</button>
+        <button class="crit-btn active" data-c="tone">tone</button>
+        <button class="crit-btn active" data-c="clarity">clarity</button>
+        <button class="crit-btn" data-c="conciseness">conciseness</button>
+        <button class="crit-btn" data-c="creativity">creativity</button>
+      </div>
+    </div>
+    <button class="run-btn" id="runBtn" onclick="runEval()">&#9654; Run Evaluation</button>
+    <div id="results">
+      <div class="panel" style="margin-top:32px">
+        <div class="panel-title">04 — Results</div>
+        <div class="summary-bar" id="summaryBar"></div>
+        <div class="results-grid" id="resultsGrid"></div>
+      </div>
+      <div class="panel" id="comparisonPanel" style="display:none">
+        <div class="panel-title">05 — Score Comparison</div>
+        <div id="radarContainer"><canvas id="radarChart"></canvas></div>
+      </div>
+    </div>
+  </div>
+</main>
+<div class="toast" id="toast"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script>
+const API = 'http://localhost:8000';
+let selectedModels = new Set();
+let activeCriteria = new Set(['accuracy', 'relevance', 'tone', 'clarity']);
+let radarChartInst = null;
+const MODELS = [
+  { id: 'claude-haiku', name: 'Claude Haiku', provider: 'Anthropic', color: '#6366f1' },
+  { id: 'claude-sonnet', name: 'Claude Sonnet', provider: 'Anthropic', color: '#8b5cf6' },
+  { id: 'gpt-3.5-turbo', name: 'GPT-3.5 Turbo', provider: 'OpenAI', color: '#10b981' },
+  { id: 'gpt-4o-mini', name: 'GPT-4o Mini', provider: 'OpenAI', color: '#f59e0b' },
+  { id: 'gemini-flash', name: 'Gemini Flash', provider: 'Google', color: '#ef4444' },
+];
+function init() {
+  const grid = document.getElementById('modelsGrid');
+  MODELS.forEach(m => {
+    const card = document.createElement('div');
+    card.className = 'model-card';
+    card.dataset.id = m.id;
+    card.innerHTML = `<div class="model-dot" style="background:${m.color}"></div><div class="model-info"><div class="model-name">${m.name}</div><div class="model-provider">${m.provider}</div></div><div class="model-check">&#10003;</div>`;
+    card.onclick = () => toggleModel(m.id, card);
+    grid.appendChild(card);
+  });
+  grid.children[0].click();
+  grid.children[1].click();
+  document.querySelectorAll('.crit-btn').forEach(btn => {
+    btn.onclick = () => {
+      btn.classList.toggle('active');
+      const c = btn.dataset.c;
+      if (activeCriteria.has(c)) activeCriteria.delete(c); else activeCriteria.add(c);
+    };
+  });
+}
+function toggleModel(id, card) {
+  if (selectedModels.has(id)) { selectedModels.delete(id); card.classList.remove('selected'); }
+  else { selectedModels.add(id); card.classList.add('selected'); }
+}
+function scoreColor(s) { return s >= 8 ? '#10b981' : s >= 6 ? '#f59e0b' : '#ef4444'; }
+function getModelColor(id) { return MODELS.find(m => m.id === id)?.color || '#6366f1'; }
+async function runEval() {
+  const prompt = document.getElementById('promptInput').value.trim();
+  const ref = document.getElementById('refInput').value.trim();
+  if (!prompt) { showToast('Please enter a prompt'); return; }
+  if (selectedModels.size === 0) { showToast('Please select at least one model'); return; }
+  if (activeCriteria.size === 0) { showToast('Please select at least one criterion'); return; }
+  const btn = document.getElementById('runBtn');
+  btn.textContent = 'Evaluating...'; btn.disabled = true; btn.classList.add('loading');
+  try {
+    const res = await fetch(`${API}/evaluate`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prompt, models: [...selectedModels], reference_answer: ref || null, criteria: [...activeCriteria] })
+    });
+    if (!res.ok) { const err = await res.json(); throw new Error(err.detail || 'Server error'); }
+    renderResults(await res.json());
+  } catch (e) { showToast(`Error: ${e.message}`); }
+  finally { btn.textContent = '&#9654; Run Evaluation'; btn.disabled = false; btn.classList.remove('loading'); }
+}
+function renderResults(data) {
+  const summaryEl = document.getElementById('summaryBar');
+  const gridEl = document.getElementById('resultsGrid');
+  summaryEl.innerHTML = `<div class="summary-icon">&#9889;</div><div class="summary-text">${data.summary.replace(data.best_model, `<strong>${data.best_model}</strong>`)}</div>`;
+  gridEl.innerHTML = '';
+  data.results.forEach((r, i) => {
+    const isBest = r.model === data.best_model && !r.error;
+    const color = getModelColor(r.model);
+    const card = document.createElement('div');
+    card.className = `result-card${isBest ? ' best' : ''}`;
+    card.style.animationDelay = `${i * 0.08}s`;
+    let scoreBars = '';
+    Object.entries(r.scores).forEach(([k, v]) => {
+      scoreBars += `<div class="score-row"><div class="score-label">${k}</div><div class="score-bar-wrap"><div class="score-bar-fill" style="width:0%;background:${scoreColor(v)}" data-target="${v * 10}%"></div></div><div class="score-val">${v.toFixed(1)}</div></div>`;
+    });
+    card.innerHTML = `
+      <div class="result-header">
+        <div class="result-model-dot" style="background:${color}"></div>
+        <div class="result-model-name">${r.model}</div>
+        ${isBest ? '<span class="best-badge">BEST</span>' : ''}
+        <div class="result-score" style="color:${scoreColor(r.overall_score)}">${r.overall_score.toFixed(1)}</div>
+      </div>
+      <div class="result-body">
+        ${r.error ? `<div class="error-box">&#9888; ${r.error}</div>` : `<div class="latency-chip">&#8987; ${r.latency_ms.toFixed(0)}ms</div><div class="score-bars">${scoreBars}</div><div class="response-box">${escHtml(r.response)}</div>`}
+      </div>`;
+    gridEl.appendChild(card);
+  });
+  document.getElementById('results').classList.add('visible');
+  setTimeout(() => { document.querySelectorAll('.score-bar-fill').forEach(el => { el.style.width = el.dataset.target; }); }, 100);
+  const valid = data.results.filter(r => !r.error && Object.keys(r.scores).length > 0);
+  const compPanel = document.getElementById('comparisonPanel');
+  if (valid.length >= 2) { compPanel.style.display = 'block'; renderRadar(valid); } else { compPanel.style.display = 'none'; }
+  document.getElementById('results').scrollIntoView({ behavior: 'smooth' });
+}
+function renderRadar(results) {
+  const ctx = document.getElementById('radarChart').getContext('2d');
+  if (radarChartInst) radarChartInst.destroy();
+  const criteria = Object.keys(results[0].scores);
+  radarChartInst = new Chart(ctx, {
+    type: 'radar',
+    data: { labels: criteria, datasets: results.map(r => ({ label: r.model, data: criteria.map(c => r.scores[c] || 0), backgroundColor: getModelColor(r.model) + '22', borderColor: getModelColor(r.model), borderWidth: 2, pointBackgroundColor: getModelColor(r.model), pointRadius: 4 })) },
+    options: { responsive: true, scales: { r: { min: 0, max: 10, ticks: { stepSize: 2, color: '#6b7280', backdropColor: 'transparent', font: { family: 'Space Mono', size: 10 } }, grid: { color: '#2a2a3d' }, angleLines: { color: '#2a2a3d' }, pointLabels: { color: '#e2e8f0', font: { family: 'Syne', size: 12, weight: '600' } } } }, plugins: { legend: { labels: { color: '#e2e8f0', font: { family: 'Syne', size: 12 } } } } }
+  });
+}
+function escHtml(s) { return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function showToast(msg) { const t = document.getElementById('toast'); t.textContent = msg; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 3500); }
+init();
+</script>
+</body>
+</html>
